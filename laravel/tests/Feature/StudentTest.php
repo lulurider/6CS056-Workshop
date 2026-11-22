@@ -1,0 +1,135 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Student;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class StudentTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_students_index_displays_empty_state(): void
+    {
+        $response = $this->get(route('students.index'));
+
+        $response->assertStatus(200);
+        $response->assertSee('No students found.');
+        $response->assertSee('Training Institute');
+    }
+
+    public function test_students_create_page_renders(): void
+    {
+        $response = $this->get(route('students.create'));
+
+        $response->assertStatus(200);
+        $response->assertSee('Create Student');
+    }
+
+    public function test_can_create_student_with_valid_data(): void
+    {
+        $data = [
+            'name' => 'John Doe',
+            'email' => 'john@example.com',
+            'phone' => '1234567890',
+            'address' => '123 Main St',
+            'date_of_birth' => '2000-01-15',
+        ];
+
+        $response = $this->post(route('students.store'), $data);
+
+        $response->assertRedirect(route('students.index'));
+        $response->assertSessionHas('success', 'Student John Doe created successfully!');
+        $this->assertDatabaseHas('students', ['email' => 'john@example.com']);
+    }
+
+    public function test_create_student_validation_errors(): void
+    {
+        $response = $this->post(route('students.store'), []);
+
+        $response->assertSessionHasErrors(['name', 'email', 'phone']);
+    }
+
+    public function test_cannot_create_student_with_duplicate_email(): void
+    {
+        Student::create([
+            'name' => 'Existing Student',
+            'email' => 'duplicate@example.com',
+            'phone' => '1111111111',
+        ]);
+
+        $response = $this->post(route('students.store'), [
+            'name' => 'New Student',
+            'email' => 'duplicate@example.com',
+            'phone' => '2222222222',
+        ]);
+
+        $response->assertSessionHasErrors(['email']);
+    }
+
+    public function test_can_view_student_details_and_age_accessor(): void
+    {
+        $student = Student::create([
+            'name' => 'Jane Doe',
+            'email' => 'jane@example.com',
+            'phone' => '9876543210',
+            'address' => '456 Oak Rd',
+            'date_of_birth' => '2000-05-10',
+        ]);
+
+        $response = $this->get(route('students.show', $student));
+
+        $response->assertStatus(200);
+        $response->assertSee('Jane Doe');
+        $response->assertSee('jane@example.com');
+        $response->assertSee('10 May 2000');
+        $this->assertNotNull($student->age);
+    }
+
+    public function test_can_update_student_keeping_own_email(): void
+    {
+        $student = Student::create([
+            'name' => 'Old Name',
+            'email' => 'same@example.com',
+            'phone' => '1234567890',
+        ]);
+
+        $response = $this->put(route('students.update', $student), [
+            'name' => 'Updated Name',
+            'email' => 'same@example.com',
+            'phone' => '1234567890',
+            'address' => 'New Address',
+            'date_of_birth' => '1999-12-31',
+        ]);
+
+        $response->assertRedirect(route('students.show', $student));
+        $response->assertSessionHas('success', 'Student updated successfully!');
+        $this->assertDatabaseHas('students', [
+            'id' => $student->id,
+            'name' => 'Updated Name',
+        ]);
+    }
+
+    public function test_can_delete_student(): void
+    {
+        $student = Student::create([
+            'name' => 'To Delete',
+            'email' => 'delete@example.com',
+            'phone' => '1234567890',
+        ]);
+
+        $response = $this->delete(route('students.destroy', $student));
+
+        $response->assertRedirect(route('students.index'));
+        $response->assertSessionHas('success', 'Student deleted successfully!');
+        $this->assertDatabaseMissing('students', ['id' => $student->id]);
+    }
+
+    public function test_missing_student_returns_404(): void
+    {
+        $response = $this->get(route('students.show', 9999));
+
+        $response->assertStatus(404);
+    }
+}
