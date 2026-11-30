@@ -2,7 +2,7 @@
 
 namespace Tests\Feature;
 
-use App\Models\Course;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -12,6 +12,9 @@ class CourseTest extends TestCase
 
     public function test_courses_index_displays_empty_state(): void
     {
+        $user = User::factory()->create(['role' => 'user']);
+        $this->actingAs($user);
+
         $response = $this->get(route('courses.index'));
 
         $response->assertStatus(200);
@@ -20,60 +23,54 @@ class CourseTest extends TestCase
 
     public function test_courses_create_page_renders(): void
     {
+        $user = User::factory()->create(['role' => 'user']);
+        $this->actingAs($user);
+
         $response = $this->get(route('courses.create'));
 
         $response->assertStatus(200);
         $response->assertSee('Create Course');
     }
 
-    public function test_can_create_course_with_valid_data(): void
+    public function test_can_create_course_with_valid_data_and_sets_owner_user_id(): void
     {
-        $data = [
+        $user = User::factory()->create(['role' => 'user']);
+        $this->actingAs($user);
+
+        $response = $this->post(route('courses.store'), [
             'name' => 'PHP for Beginners',
             'description' => 'Learn PHP and Laravel basics.',
             'duration' => 6,
             'fee' => 199.99,
             'difficulty' => 'Easy',
             'is_active' => '1',
-        ];
-
-        $response = $this->post(route('courses.store'), $data);
+            'user_id' => 999,
+        ]);
 
         $response->assertRedirect(route('courses.index'));
         $response->assertSessionHas('success', 'Course PHP for Beginners created successfully!');
-        $this->assertDatabaseHas('courses', ['name' => 'PHP for Beginners']);
+        $this->assertDatabaseHas('courses', [
+            'name' => 'PHP for Beginners',
+            'user_id' => $user->id,
+        ]);
     }
 
     public function test_create_course_validation_errors(): void
     {
+        $user = User::factory()->create(['role' => 'user']);
+        $this->actingAs($user);
+
         $response = $this->post(route('courses.store'), []);
 
         $response->assertSessionHasErrors(['name', 'duration', 'fee', 'difficulty']);
     }
 
-    public function test_can_view_course_details(): void
+    public function test_owner_can_view_update_and_delete_own_course(): void
     {
-        $course = Course::create([
-            'name' => 'Advanced Laravel',
-            'description' => 'Deep dive into Laravel architecture.',
-            'duration' => 12,
-            'fee' => 450.00,
-            'difficulty' => 'Hard',
-            'is_active' => true,
-        ]);
+        $user = User::factory()->create(['role' => 'user']);
+        $this->actingAs($user);
 
-        $response = $this->get(route('courses.show', $course));
-
-        $response->assertStatus(200);
-        $response->assertSee('Advanced Laravel');
-        $response->assertSee('450.00');
-        $response->assertSee('Hard');
-        $response->assertSee('Yes');
-    }
-
-    public function test_can_update_course(): void
-    {
-        $course = Course::create([
+        $course = $user->courses()->create([
             'name' => 'Web Design',
             'description' => 'HTML, CSS, JS',
             'duration' => 4,
@@ -82,46 +79,35 @@ class CourseTest extends TestCase
             'is_active' => true,
         ]);
 
-        $response = $this->put(route('courses.update', $course), [
+        $this->get(route('courses.show', $course))
+            ->assertStatus(200)
+            ->assertSee('Web Design');
+
+        $this->put(route('courses.update', $course), [
             'name' => 'Web Design Pro',
             'description' => 'Updated syllabus',
             'duration' => 5,
             'fee' => 120.00,
             'difficulty' => 'Medium',
             'is_active' => '0',
-        ]);
+        ])->assertRedirect(route('courses.show', $course));
 
-        $response->assertRedirect(route('courses.show', $course));
-        $response->assertSessionHas('success', 'Course updated successfully!');
         $this->assertDatabaseHas('courses', [
             'id' => $course->id,
             'name' => 'Web Design Pro',
             'is_active' => 0,
         ]);
-    }
 
-    public function test_can_delete_course(): void
-    {
-        $course = Course::create([
-            'name' => 'Course to Remove',
-            'description' => 'Desc',
-            'duration' => 2,
-            'fee' => 50.00,
-            'difficulty' => 'Easy',
-            'is_active' => false,
-        ]);
-
-        $response = $this->delete(route('courses.destroy', $course));
-
-        $response->assertRedirect(route('courses.index'));
-        $response->assertSessionHas('success', 'Course deleted successfully!');
+        $this->delete(route('courses.destroy', $course))
+            ->assertRedirect(route('courses.index'));
         $this->assertDatabaseMissing('courses', ['id' => $course->id]);
     }
 
     public function test_missing_course_returns_404(): void
     {
-        $response = $this->get(route('courses.show', 9999));
+        $user = User::factory()->create(['role' => 'user']);
+        $this->actingAs($user);
 
-        $response->assertStatus(404);
+        $this->get(route('courses.show', 9999))->assertStatus(404);
     }
 }

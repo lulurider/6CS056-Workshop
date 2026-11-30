@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Student;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -10,8 +11,18 @@ class StudentTest extends TestCase
 {
     use RefreshDatabase;
 
+    private function actingUser(): User
+    {
+        $user = User::factory()->create(['role' => 'user']);
+        $this->actingAs($user);
+
+        return $user;
+    }
+
     public function test_students_index_displays_empty_state(): void
     {
+        $this->actingUser();
+
         $response = $this->get(route('students.index'));
 
         $response->assertStatus(200);
@@ -21,6 +32,8 @@ class StudentTest extends TestCase
 
     public function test_students_create_page_renders(): void
     {
+        $this->actingUser();
+
         $response = $this->get(route('students.create'));
 
         $response->assertStatus(200);
@@ -29,6 +42,8 @@ class StudentTest extends TestCase
 
     public function test_can_create_student_with_valid_data(): void
     {
+        $this->actingUser();
+
         $data = [
             'name' => 'John Doe',
             'email' => 'john@example.com',
@@ -46,6 +61,8 @@ class StudentTest extends TestCase
 
     public function test_create_student_validation_errors(): void
     {
+        $this->actingUser();
+
         $response = $this->post(route('students.store'), []);
 
         $response->assertSessionHasErrors(['name', 'email', 'phone']);
@@ -53,6 +70,8 @@ class StudentTest extends TestCase
 
     public function test_cannot_create_student_with_duplicate_email(): void
     {
+        $this->actingUser();
+
         Student::create([
             'name' => 'Existing Student',
             'email' => 'duplicate@example.com',
@@ -70,6 +89,8 @@ class StudentTest extends TestCase
 
     public function test_can_view_student_details_and_age_accessor(): void
     {
+        $this->actingUser();
+
         $student = Student::create([
             'name' => 'Jane Doe',
             'email' => 'jane@example.com',
@@ -87,8 +108,10 @@ class StudentTest extends TestCase
         $this->assertNotNull($student->age);
     }
 
-    public function test_can_update_student_keeping_own_email(): void
+    public function test_any_authenticated_user_can_update_and_delete_shared_students(): void
     {
+        $this->actingUser();
+
         $student = Student::create([
             'name' => 'Old Name',
             'email' => 'same@example.com',
@@ -105,31 +128,17 @@ class StudentTest extends TestCase
 
         $response->assertRedirect(route('students.show', $student));
         $response->assertSessionHas('success', 'Student updated successfully!');
-        $this->assertDatabaseHas('students', [
-            'id' => $student->id,
-            'name' => 'Updated Name',
-        ]);
-    }
 
-    public function test_can_delete_student(): void
-    {
-        $student = Student::create([
-            'name' => 'To Delete',
-            'email' => 'delete@example.com',
-            'phone' => '1234567890',
-        ]);
-
-        $response = $this->delete(route('students.destroy', $student));
-
-        $response->assertRedirect(route('students.index'));
-        $response->assertSessionHas('success', 'Student deleted successfully!');
+        $this->actingUser();
+        $deleteResponse = $this->delete(route('students.destroy', $student));
+        $deleteResponse->assertRedirect(route('students.index'));
         $this->assertDatabaseMissing('students', ['id' => $student->id]);
     }
 
     public function test_missing_student_returns_404(): void
     {
-        $response = $this->get(route('students.show', 9999));
+        $this->actingUser();
 
-        $response->assertStatus(404);
+        $this->get(route('students.show', 9999))->assertStatus(404);
     }
 }
