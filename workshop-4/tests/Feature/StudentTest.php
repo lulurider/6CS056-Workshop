@@ -141,4 +141,38 @@ class StudentTest extends TestCase
 
         $this->get(route('students.show', 9999))->assertStatus(404);
     }
+
+    public function test_student_data_supports_search_and_pagination(): void
+    {
+        $this->actingUser();
+
+        for ($i = 1; $i <= 12; $i++) {
+            Student::create([
+                'name' => "Student {$i}",
+                'email' => "student{$i}@example.com",
+                'phone' => "555000{$i}",
+            ]);
+        }
+        Student::create([
+            'name' => 'John Smith',
+            'email' => 'john@example.com',
+            'phone' => '5551234567',
+        ]);
+
+        $this->getJson(route('students.data', ['page' => 1]))
+            ->assertOk()
+            ->assertJsonCount(10, 'students')
+            ->assertJson([
+                'current_page' => 1,
+                'last_page' => 2,
+            ]);
+
+        $this->getJson(route('students.data', ['search' => 'john', 'page' => 1]))
+            ->assertOk()
+            ->assertJsonCount(1, 'students')
+            ->assertJsonFragment([
+                'name' => 'John Smith',
+                'email' => 'john@example.com',
+            ]);
+    }
 }

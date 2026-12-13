@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Course;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -109,5 +110,49 @@ class CourseTest extends TestCase
         $this->actingAs($user);
 
         $this->get(route('courses.show', 9999))->assertStatus(404);
+    }
+
+    public function test_user_can_search_only_owned_courses(): void
+    {
+        $user = User::factory()->create(['role' => 'user']);
+        $otherUser = User::factory()->create(['role' => 'user']);
+        $this->actingAs($user);
+
+        $owned = $user->courses()->create([
+            'name' => 'Laravel Fundamentals',
+            'duration' => 4,
+            'fee' => 100,
+            'difficulty' => 'Easy',
+        ]);
+        $otherUser->courses()->create([
+            'name' => 'Laravel Advanced',
+            'duration' => 6,
+            'fee' => 200,
+            'difficulty' => 'Hard',
+        ]);
+
+        $this->getJson(route('courses.search', ['search' => 'Laravel']))
+            ->assertOk()
+            ->assertJsonCount(1)
+            ->assertJsonFragment(['id' => $owned->id]);
+    }
+
+    public function test_admin_can_search_all_courses(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $user = User::factory()->create(['role' => 'user']);
+        $this->actingAs($admin);
+
+        $user->courses()->create([
+            'name' => 'PHP Masterclass',
+            'duration' => 8,
+            'fee' => 300,
+            'difficulty' => 'Medium',
+        ]);
+
+        $this->getJson(route('courses.search', ['search' => 'PHP']))
+            ->assertOk()
+            ->assertJsonCount(1)
+            ->assertJsonFragment(['name' => 'PHP Masterclass']);
     }
 }
